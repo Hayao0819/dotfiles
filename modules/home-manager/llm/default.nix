@@ -1,5 +1,5 @@
 # LLM tools configuration module
-# Includes Claude Code, Codex CLI, Gemini CLI, omp and Herdr
+# Includes Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, omp and Herdr
 {
   config,
   pkgs,
@@ -11,15 +11,19 @@ let
   jsonFormat = pkgs.formats.json { };
   claudeSettingsPath = "${config.programs.claude-code.configDir}/settings.json";
   herdrPackage = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.herdr;
-  claudeHerdrSessionHook = pkgs.writeShellScript "herdr-claude-session" ''
-    export PATH="${
-      lib.makeBinPath [
-        pkgs.python3
-        pkgs.coreutils
-      ]
-    }:$PATH"
-    exec ${pkgs.runtimeShell} ${herdrPackage}/share/herdr/integrations/claude/herdr-agent-state.sh session
-  '';
+  herdrSessionHook =
+    name: integration:
+    pkgs.writeShellScript name ''
+      export PATH="${
+        lib.makeBinPath [
+          pkgs.python3
+          pkgs.coreutils
+        ]
+      }:$PATH"
+      exec ${pkgs.runtimeShell} ${herdrPackage}/share/herdr/integrations/${integration}/herdr-agent-state.sh session
+    '';
+  claudeHerdrSessionHook = herdrSessionHook "herdr-claude-session" "claude";
+  antigravityHerdrSessionHook = herdrSessionHook "herdr-antigravity-session" "antigravity_cli";
   rule = name: builtins.readFile ./rules/${name}.md;
   joinRules = names: lib.concatStringsSep "\n" (map rule names);
   claudeRules = joinRules [
@@ -107,6 +111,32 @@ let
       inherit match;
       approval = "prompt";
     }) ompGuardGlobs;
+  };
+
+  antigravitySettings = jsonFormat.generate "antigravity-settings.json" {
+    permissions.ask = map (line: "command(${line})") ([ "git push" ] ++ externalWriteLines);
+  };
+
+  antigravityHooks = jsonFormat.generate "antigravity-hooks.json" {
+    herdr.PreInvocation = [
+      {
+        type = "command";
+        command = "${antigravityHerdrSessionHook}";
+        timeout = 10;
+      }
+    ];
+    external-writes.PreToolUse = [
+      {
+        matcher = "run_command";
+        hooks = [
+          {
+            type = "command";
+            command = guardCommand "antigravity";
+            timeout = 10;
+          }
+        ];
+      }
+    ];
   };
 
   codexSafetyRules =
@@ -321,6 +351,7 @@ in
     file.".codex/AGENTS.md".text = portableRules;
     file.".codex/rules/nix-safety.rules".text = codexSafetyRules;
     file.".omp/agent/AGENTS.md".text = portableRules;
+    file.".gemini/AGENTS.md".text = portableRules;
     file.".omp/agent/hooks/pre/external-writes.ts".text =
       builtins.replaceStrings [ "@GUARD_DATA@" ] [ "${guardData}" ]
         (builtins.readFile ./guard/omp-external-writes.ts);
@@ -338,6 +369,10 @@ in
         ${lib.escapeShellArg "${config.home.homeDirectory}/.codex/config.toml"}
       run ${mergeSettingsCommand} yaml ${ompConfig} \
         ${lib.escapeShellArg "${config.home.homeDirectory}/.omp/agent/config.yml"}
+      run ${mergeSettingsCommand} json ${antigravitySettings} \
+        ${lib.escapeShellArg "${config.home.homeDirectory}/.gemini/antigravity-cli/settings.json"}
+      run ${mergeSettingsCommand} json ${antigravityHooks} \
+        ${lib.escapeShellArg "${config.home.homeDirectory}/.gemini/config/hooks.json"}
     '';
 
     sessionVariables = {
@@ -346,6 +381,7 @@ in
 
     packages = [
       inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.ccstatusline
+      inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.antigravity-cli
       inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.codex
       inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.omp
       herdrPackage
