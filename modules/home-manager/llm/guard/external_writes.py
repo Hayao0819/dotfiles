@@ -257,6 +257,15 @@ def main(argv):
     mode, patterns_path = argv[1], argv[2]
     gh_writes, patterns = load_patterns(patterns_path)
     payload = json.load(sys.stdin)
+    if mode == "antigravity":
+        call = payload.get("toolCall") or {}
+        command = (call.get("args") or {}).get("CommandLine")
+        reason = None
+        if call.get("name") == "run_command" and isinstance(command, str):
+            reason = claude_reason(command, patterns)
+        decision = {"decision": "force_ask", "reason": reason} if reason else {"decision": "allow"}
+        print(json.dumps(decision, ensure_ascii=False))
+        return 0
     if payload.get("tool_name") != "Bash":
         return 0
     command = (payload.get("tool_input") or {}).get("command")

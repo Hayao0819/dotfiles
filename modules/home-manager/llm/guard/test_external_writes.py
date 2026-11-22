@@ -158,5 +158,25 @@ class CodexHookTests(unittest.TestCase):
         self.assertIsNone(run_hook("codex", "git push origin main"))
 
 
+class AntigravityHookTests(unittest.TestCase):
+    def run_hook(self, name, command):
+        payload = json.dumps({"toolCall": {"name": name, "args": {"CommandLine": command, "Cwd": "/x"}}})
+        output = io.StringIO()
+        with patch("sys.stdin", io.StringIO(payload)), redirect_stdout(output):
+            external_writes.main(["guard", "antigravity", str(PATTERNS)])
+        return json.loads(output.getvalue())
+
+    def test_writes_always_ask_even_with_a_cached_grant(self):
+        for command in ("git push origin main", "git -C /x push", "gh pr create --title x"):
+            with self.subTest(command=command):
+                result = self.run_hook("run_command", command)
+                self.assertEqual(result["decision"], "force_ask")
+                self.assertIn("External write", result["reason"])
+
+    def test_everything_else_is_left_to_the_default_policy(self):
+        self.assertEqual(self.run_hook("run_command", "git status"), {"decision": "allow"})
+        self.assertEqual(self.run_hook("view_file", "git push"), {"decision": "allow"})
+
+
 if __name__ == "__main__":
     unittest.main()
