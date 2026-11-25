@@ -27,6 +27,7 @@ pkgs.mkShell {
     statix # lint
     deadnix # dead code check
     nixfmt-rs # formatter
+    treefmt
 
     # Utilities
     git
