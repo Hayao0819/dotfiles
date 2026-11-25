@@ -6,6 +6,21 @@
 存在しない属性は出力名・import・パッケージ名を確認してください。
 新規ファイルが Git 未追跡の場合は、ローカルの参照を `path:.` にします。
 
+## GhidRust の `TaskMonitor.checkCanceled()` が見つからない
+
+Ghidra 12.2 では `TaskMonitor.checkCanceled()` が削除され、`checkCancelled()` を使います。
+固定している GhidRust の `RustStdAnalyzer.java` は古いメソッドを呼ぶため、
+`overlays/default.nix` の `postPatch` で置換してからビルドします。
+API は [Ghidra 12.2 の TaskMonitor ソース](https://github.com/NationalSecurityAgency/ghidra/blob/Ghidra_12.2_build/Ghidra/Framework/Utility/src/main/java/ghidra/util/task/TaskMonitor.java)を参照してください。
+
+拡張を含む Ghidra の実ビルドで確認します。flake check だけでは Java のコンパイルを検証できません。
+
+```bash
+nix build --no-link path:.#nixosConfigurations.XPS9350.pkgs.ghidra \
+  --extra-experimental-features 'nix-command flakes pipe-operators' \
+  --max-jobs 1 --cores 1
+```
+
 ## ビルド中のメモリ不足
 
 `--max-jobs 1 --cores 1` で同時ビルド数と各ビルドの並列度を制限します。

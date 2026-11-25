@@ -62,7 +62,6 @@
         };
       };
 
-      # GhidRust extension built against unstable Ghidra
       ghidrust = final.unstable.ghidra.passthru.buildGhidraExtension {
         pname = "ghidrust";
         version = "unstable-2024-05-19";
@@ -74,6 +73,11 @@
           hash = "sha256-LKbj1qOeMdiEoe9DTjwHQ6qQUv33ExUReEZ3xEyE7Cw=";
         };
 
+        postPatch = ''
+          substituteInPlace src/main/java/ghidrust/analyzer/RustStdAnalyzer.java \
+            --replace-fail 'monitor.checkCanceled();' 'monitor.checkCancelled();'
+        '';
+
         meta = {
           description = "Rust binary analysis extension for Ghidra";
           homepage = "https://github.com/DMaroo/GhidRust";
@@ -81,7 +85,6 @@
         };
       };
 
-      # Use Ghidra 12.1.4 from unstable with GhidRust extension
       ghidra = final.unstable.ghidra.withExtensions (_: [
         final.ghidrust
       ]);
