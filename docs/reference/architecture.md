@@ -38,3 +38,22 @@ Asahi のカーネル・ブートローダー・音声基盤はホスト OS で�
 NixOS のマシンは `nixos/<名前>/configuration.nix` で定義します。
 
 適用方法は [コマンド一覧](commands.md)、変更後の確認は [検証手順](../setup/validation.md) を参照してください。
+
+## Claude Desktop
+
+XPS9350 の `users.users.hayao.packages` に、既存の `llm-agents` 入力の `claude-desktop` を追加しています。
+2026-11-25 時点の固定バージョンは 6.28899.6 です。新しい flake 入力は不要です。
+
+[Anthropic の Linux ベータ版](https://code.claude.com/docs/en/desktop-linux)を
+[`llm-agents.nix`](https://github.com/numtide/llm-agents.nix/tree/main/packages/claude-desktop)が再パッケージしています。
+Linux パッケージは公式 APT リポジトリの `.deb` と同梱 Electron を利用し、FHS 環境で実行します。
+アプリ一覧の `Claude`、または `claude-desktop` コマンドで起動できます。
+
+システム適用前にユーザープロファイルへ一時導入した場合は、NixOS の適用後に
+`nix profile remove claude-desktop` で一時導入分を削除し、二重管理を解消してください。
+ブラウザー認証からアプリへ戻れない場合は、
+`gio mime x-scheme-handler/claude com.anthropic.Claude.desktop` で関連付けます。
+
+Cowork 用のファームウェアと virtiofsd はパッケージに含まれますが、QEMU はホストの PATH から利用します。
+XPS9350 は既存の仮想化モジュールで QEMU を導入しています。
+ログイン、MCP、Cowork の実動作はアプリ起動後に確認してください。
