@@ -133,6 +133,68 @@ codex sandbox --permission-profile :workspace -- /usr/bin/true
 Ubuntu 26.04 では `aa-exec -p bwrap` だけで Nix 版を起動しても、
 `change_profile unprivileged unconfined converted to stacking` と記録され、同じ UID map エラーが再現しました。
 
+## 公衆 Wi-Fi の認証画面が開かない
+
+SSID に接続できても、認証先への通信経路と DNS が利用できるとは限りません。
+USB テザリング・VPN・コンテナー用ネットワークも含めて確認します。
+
+```bash
+nmcli device status
+nmcli -f GENERAL,IP4 device show wlp0s20f3
+ip route
+ip rule
+cat /etc/resolv.conf
+NetworkManager --print-config
+```
+
+2026-11-24 の XPS9350 では、`00_MCD-FREE-WIFI` で次の状態を確認しました。
+
+- USB テザリングのデフォルトルートは metric 100、Wi-Fi は 600 で、通常の通信はテザリングを優先していました。
+- DNS は Tailscale の `100.100.100.100` 等に向いており、認証先の `mdj-service-select.internal` は `ENOTFOUND` でした。
+- Wi-Fi の DNS は `172.17.232.117`・`172.17.232.118` でしたが、Docker の `172.17.0.0/16` と重複し、
+  `ip route get 172.17.232.117` は `docker0` を選択しました。Tailscale を止めるだけではこの競合は解消しません。
+- NetworkManager の `ConnectivityCheckAvailable`・`ConnectivityCheckEnabled` は両方 false でした。
+  この状態の `nmcli` の `full` 表示だけでは、Wi-Fi の認証完了を判断できません。
+
+この店舗では `http://10.0.0.126/` が `http://10.0.0.1/index.php` へリダイレクトし、
+さらに `mdj-service-select.internal` へ転送しました。IP アドレスへのアクセスだけでは認証画面まで到達しません。
+店舗・接続時点によってアドレスは異なるため、現在の DHCP 情報と HTTP 応答を確認します。
+
+```bash
+curl -4 --interface wlp0s20f3 --noproxy '*' --connect-timeout 5 --max-time 10 \
+  -sS -D - -o /dev/null http://10.0.0.126/
+ip route get 172.17.232.117
+getent ahostsv4 mdj-service-select.internal
+busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager \
+  org.freedesktop.NetworkManager ConnectivityCheckEnabled
+```
+
+対処は、店舗 DNS への `/32` ルートを Wi-Fi ゲートウェイへ向けるか、Docker のネットワーク範囲を変更して競合を解消し、
+認証中は店舗 DNS を利用する順序で行います。USB テザリングを一時停止すると通常のブラウザー通信も Wi-Fi に向きます。
+Docker の範囲変更は既存コンテナーへの影響を確認してから行います。
+同日の追加調査では認証サーバーも `172.17.232.115`・`172.17.232.116` にあり、Docker と競合していました。
+次の一時設定で、Cookie を有効にした HTTP クライアントからログイン・会員登録画面を取得できました。
+
+```bash
+nmcli device modify wlp0s20f3 \
+  +ipv4.routes '172.17.232.115/32 10.0.0.126, 172.17.232.116/32 10.0.0.126, 172.17.232.117/32 10.0.0.126, 172.17.232.118/32 10.0.0.126' \
+  ipv4.dns-priority -50
+curl -4 --noproxy '*' --cookie '' --connect-timeout 5 --max-time 15 -sS -L http://10.0.0.1/
+```
+
+ブラウザーでは `http://10.0.0.1/` を開いて認証します。
+上記はこの店舗で確認したアドレスに対する設定で、USB テザリングは接続したまま検証しています。
+[`nmcli device modify`](https://www.networkmanager.dev/docs/api/latest/nmcli.html) は保存済みプロファイルを変更せず、
+Wi-Fi を切断して接続し直すと元の設定に戻ります。利用者本人によるログインと認証後の通信確認は別途必要です。
+
+Tailscale は認証中の一時切断と認証後の再接続も
+[公式の対処手順](https://tailscale.com/docs/reference/troubleshooting/connectivity/connect-internet-failure)にあります。
+
+自動検出には NetworkManager の接続確認用 URI も必要です。
+URI が未設定なら接続確認は無効になるため、NixOS では NetworkManager の宣言設定と実機の設定を照合します。
+詳細は [NetworkManager の connectivity 設定](https://networkmanager.dev/docs/api/latest/NetworkManager.conf.html#id-1.2.7)と
+[マクドナルド公式の接続手順](https://www.mcdonalds.co.jp/shop/mcdwifi/)を参照してください。
+
 ## 印刷
 
 `modules/nixos/system/printing/` が CUPS・Avahi と Fujifilm 用の `fflinuxprint` を設定します。
