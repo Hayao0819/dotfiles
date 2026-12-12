@@ -34,6 +34,7 @@
     outputs.modules.nixos.user.steam
     outputs.modules.nixos.user.archtools
     outputs.modules.nixos.user.apps
+    outputs.modules.nixos.user.switch
 
     # nm-vpngate - VPN Gate client for NetworkManager
     inputs.nm-vpngate.nixosModules.default
