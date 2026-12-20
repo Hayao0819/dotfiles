@@ -97,6 +97,7 @@ in
         [
           bottles # Wine prefix manager
           azahar # Nintendo 3DS emulator (Citra-based)
+          unstable.eden # Nintendo Switch emulator (stable 0.1.1 lacks wrapGAppsHook3)
         ]
       )
       ++ lib.optionals cfg.utilities (
@@ -125,5 +126,9 @@ in
           unstable.unblob
         ]
       );
+
+    services.udev.packages = lib.optionals cfg.gaming [
+      pkgs.unstable.eden
+    ];
   };
 }
